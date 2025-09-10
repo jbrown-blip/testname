@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Age Verification 18+</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <style>
+    :root { --bg:#0b0f14; --card:#121823; --text:#e6edf3; --muted:#9aa7b2; --accent:#ffd76a; --accent-2:#e6b800; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Arial, "Noto Sans", sans-serif;
+      color: var(--text); background: radial-gradient(1000px 600px at 50% -20%, #1c2533 0, #0b0f14 60%, #0b0f14 100%);
+      display: grid; place-items: center; line-height: 1.5;
+    }
+    .card { width: min(92vw, 560px); background: linear-gradient(180deg, rgba(255,215,106,0.08), rgba(255,215,106,0.02)), var(--card); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.35); overflow: hidden; }
+    .media { aspect-ratio: 16/9; background: #0e141b center/cover no-repeat; position: relative; }
+    .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .badge { position: absolute; top: 12px; left: 12px; background: rgba(11,15,20,.6); border: 1px solid rgba(255,215,106,.35); border-radius: 999px; padding: 6px 10px; font-size: 12px; color: var(--accent); backdrop-filter: blur(4px); }
+    .content { padding: 22px 22px 18px; }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: .2px; }
+    p { margin: 0 0 14px; color: var(--muted); }
+    .consent { display: flex; align-items: start; gap: 10px; font-size: 14px; color: var(--muted); margin: 10px 0 16px; }
+    .consent input { width: 18px; height: 18px; margin-top: 2px; }
+    .actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .btn { -webkit-tap-highlight-color: transparent; cursor: pointer; border: 0; border-radius: 12px; padding: 14px 16px; font-weight: 600; font-size: 16px; }
+    .btn-primary { background: linear-gradient(180deg, var(--accent), var(--accent-2)); color: #14130b; box-shadow: 0 6px 14px rgba(255,215,106,.35); }
+    .btn-secondary { background: #0e141b; color: var(--muted); border: 1px solid #212a35; }
+    .foot { margin-top: 10px; font-size: 12px; color: #7f8b97; text-align: center; }
+    .brand { opacity:.9; font-size: 12px; letter-spacing:.4px; }
+    .timer { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+    .hint { font-size: 12px; color: #95a3b1; margin-top: 8px; text-align:center; }
+    .center { text-align:center; }
+    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  </style>
+</head>
+<body>
+  <main class="card" id="gate">
+    <div class="media" id="hero">
+      <!-- Replace src with your own hero image if you like -->
+      <img id="heroImg" alt="Age verification" />
+      <span class="badge">18+ Content</span>
+    </div>
+    <div class="content">
+      <h1>Are you 18 years or older?</h1>
+      <p>To continue, please confirm your age and accept the terms. We will redirect you to the target page.</p>
+
+      <label class="consent"><input type="checkbox" id="agree"/> <span>I confirm I am 18+ and agree to the <a href="#" id="termsLink">Terms</a>.</span></label>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="continueBtn" disabled>
+          Yes, continue <span class="timer hidden" id="timer"></span>
+        </button>
+        <button class="btn btn-secondary" id="exitBtn">No, leave</button>
+      </div>
+
+      <div class="hint">Tip: You can pass a target via <code>?to=</code>. UTM parameters will be preserved automatically.</div>
+
+      <p class="foot"><span class="brand">© Age Gate 18+</span></p>
+    </div>
+  </main>
+
+  <noscript>
+    <div style="max-width:640px;margin:20px auto;color:#eee;text-align:center">Please enable JavaScript to continue.</div>
+  </noscript>
+
+  <script>
+    /* ======================== SETTINGS ======================== */
+    // 1) YOUR DEFAULT TARGET URL (can be overridden with ?to=...)
+    const DEFAULT_TARGET_URL = "https://example.com";
+
+    // 2) HERO IMAGE (optional). Leave empty to hide the <img>.
+    const HERO_IMAGE_URL = "https://images.unsplash.com/photo-1553481187-be93c21490a9?q=80&w=1200&auto=format&fit=crop";
+
+    // 3) Remember 18+ confirmation for how many days
+    const REMEMBER_DAYS = 30;
+
+    /* ======================== LOGIC ======================== */
+    const qs = new URLSearchParams(location.search);
+
+    function mergeQueryStrings(baseUrl, extraSearch) {
+      try {
+        const url = new URL(baseUrl);
+        const merged = new URLSearchParams(url.search);
+        if (extraSearch) {
+          const extras = new URLSearchParams(extraSearch);
+          for (const [k, v] of extras) {
+            // Do not forward control param 'to' and empty values
+            if (!k || k.toLowerCase() === 'to' || v == null || v === '') continue;
+            merged.append(k, v);
+          }
+        }
+        url.search = merged.toString();
+        return url.toString();
+      } catch (e) {
+        // If baseUrl has no protocol try to prepend https://
+        return mergeQueryStrings("https://" + baseUrl.replace(/^\/+/, ""), extraSearch);
+      }
+    }
+
+    function getTargetUrl() {
+      const paramTarget = qs.get('to');
+      const base = paramTarget ? paramTarget : DEFAULT_TARGET_URL;
+      // Forward only UTM/click ids/ref (without 'to')
+      const allowed = new URLSearchParams();
+      for (const [k, v] of qs) {
+        const kl = k.toLowerCase();
+        if (kl === 'to') continue;
+        if (kl.startsWith('utm_') || kl === 'gclid' || kl === 'fbclid' || kl === 'ref' || kl === 'referrer' || kl === 'source') {
+          allowed.append(k, v);
+        }
+      }
+      return mergeQueryStrings(base, allowed.toString());
+    }
+
+    function daysToMs(d){ return d * 24 * 60 * 60 * 1000; }
+
+    const LS_KEY = 'age_gate_verified_at';
+    const saved = Number(localStorage.getItem(LS_KEY) || 0);
+    const fresh = saved && (Date.now() - saved) < daysToMs(REMEMBER_DAYS);
+
+    const agree = document.getElementById('agree');
+    const btn = document.getElementById('continueBtn');
+    const exitBtn = document.getElementById('exitBtn');
+    const timerEl = document.getElementById('timer');
+    const heroImg = document.getElementById('heroImg');
+
+    if (HERO_IMAGE_URL) {
+      heroImg.src = HERO_IMAGE_URL;
+      heroImg.alt = '18+ Age verification';
+    } else {
+      heroImg.remove();
+    }
+
+    // Enable button only after consent checkbox
+    agree.addEventListener('change', () => {
+      btn.disabled = !agree.checked;
+    });
+
+    // If already verified recently — auto-redirect after short delay
+    if (fresh) {
+      const target = getTargetUrl();
+      const self = (() => { try { return new URL(target).origin + new URL(target).pathname; } catch(e) { return ''; } })();
+      const here = location.origin + location.pathname;
+      // Prevent self-redirect loop
+      if (self && self !== here) {
+        btn.disabled = false;
+        btn.setAttribute('aria-busy', 'true');
+        setTimeout(() => { location.href = target; }, 600);
+      } else {
+        try { localStorage.removeItem(LS_KEY); } catch(e){}
+      }
+    }
+
+    function startRedirectCountdown(ms) {
+      const end = Date.now() + ms;
+      timerEl.classList.remove('hidden');
+      const t = setInterval(() => {
+        const left = Math.max(0, end - Date.now());
+        const s = Math.ceil(left / 1000);
+        timerEl.textContent = `(${s}s)`;
+        if (left <= 0) { clearInterval(t); go(); }
+      }, 200);
+    }
+
+    function go(){
+      try { localStorage.setItem(LS_KEY, String(Date.now())); } catch(e){}
+      const url = getTargetUrl();
+      // Prevent navigating to the same page
+      try {
+        const target = new URL(url);
+        const self = location.origin + location.pathname;
+        const tpath = target.origin + target.pathname;
+        if (self === tpath) return; // do nothing
+      } catch(e){}
+      location.href = url;
+    }
+
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      const delay = 900 + Math.floor(Math.random() * 300); // soft anti-bot
+      startRedirectCountdown(delay);
+    });
+
+    exitBtn.addEventListener('click', () => {
+      location.href = 'https://google.com';
+    });
+
+    // Keyboard fallback (Enter when checkbox focused)
+    document.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.keyCode === 13) && agree.checked && !btn.disabled) {
+        btn.click();
+      }
+    });
+
+    // Terms link placeholder
+    document.getElementById('termsLink').addEventListener('click', (e) => {
+      e.preventDefault();
+      alert('Please replace the Terms link (id="termsLink") with your real policy URL.');
+    });
+  </script>
+</body>
+</html>
